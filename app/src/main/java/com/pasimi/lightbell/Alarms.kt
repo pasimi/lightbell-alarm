@@ -1,4 +1,4 @@
-package com.pasimi.daybreak
+package com.pasimi.lightbell
 
 import android.Manifest
 import android.app.AlarmManager
@@ -23,14 +23,15 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlin.math.max
 
-internal const val SUNRISE_DURATION = 5 * 60_000L
-internal const val PULSE_DURATION = 10 * 60_000L
-internal const val STRONGER_PULSES_AFTER = 3 * 60_000L
-internal const val FLASHLIGHT_AFTER = 4 * 60_000L
-
-internal enum class AlarmKind(val id: Int) {
-    WAKE(1),
-    PREVIEW(2);
+internal enum class AlarmKind(
+    val id: Int,
+    val sunriseDuration: Long,
+    val pulseDuration: Long,
+    val strongerPulsesAfter: Long,
+    val flashlightAfter: Long
+) {
+    WAKE(1, 5 * 60_000L, 10 * 60_000L, 3 * 60_000L, 4 * 60_000L),
+    PREVIEW(2, 12_000L, 24_000L, 8_000L, 16_000L);
 
     val pendingKey get() = "pending_$name"
     val activeKey get() = "active_$name"
@@ -38,6 +39,8 @@ internal enum class AlarmKind(val id: Int) {
 }
 
 internal const val PREVIEW_STATUS = "preview_status"
+internal const val LIGHT_EFFECT = "light_effect"
+private const val DELIVER_ACTION = "com.pasimi.daybreak.DELIVER"
 
 internal enum class Access(val label: String, val settingsAction: String) {
     EXACT("Allow exact alarms", Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM),
@@ -105,7 +108,7 @@ internal class Alarms(private val context: Context) {
         arm(AlarmKind.PREVIEW, System.currentTimeMillis() + 15_000L)
         prefs.edit().putString(
             PREVIEW_STATUS,
-            "Lock your phone now. The full 15-minute alarm starts in 15 seconds."
+            "Lock your phone now. The 36-second preview starts in 15 seconds."
         ).apply()
     }
 
@@ -113,7 +116,7 @@ internal class Alarms(private val context: Context) {
         val previous = pending(kind)
         val now = System.currentTimeMillis()
         val trigger = when (kind) {
-            AlarmKind.WAKE -> max(now + 1_000L, time - SUNRISE_DURATION)
+            AlarmKind.WAKE -> max(now + 1_000L, time - kind.sunriseDuration)
             AlarmKind.PREVIEW -> time
         }
         val operation = delivery(kind, time, PendingIntent.FLAG_UPDATE_CURRENT)!!
@@ -129,7 +132,7 @@ internal class Alarms(private val context: Context) {
         PendingIntent.getBroadcast(
             context, kind.id,
             Intent(context, AlarmReceiver::class.java)
-                .setAction("com.pasimi.daybreak.DELIVER")
+                .setAction(DELIVER_ACTION)
                 .setData(Uri.parse("lightbell://delivery/${kind.name}/$time"))
                 .putExtra("kind", kind.name).putExtra("time", time),
             flags or PendingIntent.FLAG_IMMUTABLE
@@ -229,9 +232,9 @@ internal class Alarms(private val context: Context) {
             return
         }
 
-        val duration = PULSE_DURATION + when (kind) {
-            AlarmKind.WAKE -> (time - System.currentTimeMillis()).coerceAtMost(SUNRISE_DURATION)
-            AlarmKind.PREVIEW -> SUNRISE_DURATION
+        val duration = kind.pulseDuration + when (kind) {
+            AlarmKind.WAKE -> (time - System.currentTimeMillis()).coerceAtMost(kind.sunriseDuration)
+            AlarmKind.PREVIEW -> kind.sunriseDuration
         }
         if (duration <= 0L) return
         if (kind == AlarmKind.WAKE) cancel(AlarmKind.PREVIEW)
@@ -271,7 +274,7 @@ class AlarmReceiver : BroadcastReceiver() {
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> alarms.restore()
             Intent.ACTION_MY_PACKAGE_REPLACED -> alarms.restore()
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> alarms.restore(weeklyOnly = true)
-            "com.pasimi.daybreak.DELIVER" -> {
+            DELIVER_ACTION -> {
                 val kind = AlarmKind.entries.firstOrNull { it.name == intent.getStringExtra("kind") }
                     ?: return
                 alarms.deliver(kind, intent.getLongExtra("time", 0L))

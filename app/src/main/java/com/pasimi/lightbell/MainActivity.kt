@@ -1,4 +1,4 @@
-package com.pasimi.daybreak
+package com.pasimi.lightbell
 
 import android.Manifest
 import android.app.KeyguardManager
@@ -14,6 +14,7 @@ import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -42,7 +45,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
@@ -86,6 +92,7 @@ class MainActivity : ComponentActivity() {
             val hour = prefs.getInt("hour", 7)
             val minute = prefs.getInt("minute", 0)
             val brightness = prefs.getInt("brightness", 85)
+            val effect = LightEffect.fromSetting(prefs.getString(LIGHT_EFFECT, null))
             val time = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, hour)
                 set(Calendar.MINUTE, minute)
@@ -97,9 +104,9 @@ class MainActivity : ComponentActivity() {
             }
 
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFFFBC83), onPrimary = Color(0xFF33200F),
-                background = Color(0xFF151319), onBackground = Color(0xFFF5EDF3),
-                onSurface = Color(0xFFF5EDF3), onSurfaceVariant = Color(0xFFD6C7CD)
+                primary = LightbellApricot, onPrimary = Color(0xFF382417),
+                background = LightbellCharcoal, onBackground = LightbellCream,
+                onSurface = LightbellCream, onSurfaceVariant = Color(0xFFD2C6C3)
             )) {
                 Column(
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -107,8 +114,25 @@ class MainActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Spacer(Modifier.height(16.dp))
-                    Text("Lightbell Alarm", style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_launcher_foreground),
+                            contentDescription = null,
+                            // The launcher vector includes padding for adaptive icon masks.
+                            modifier = Modifier.size(32.dp).graphicsLayer {
+                                scaleX = 1.5f
+                                scaleY = 1.5f
+                            }
+                        )
+                        Text(
+                            "Lightbell Alarm",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(formatted, style = MaterialTheme.typography.displayLarge,
                         color = MaterialTheme.colorScheme.onBackground)
                     Text(when {
@@ -158,11 +182,31 @@ class MainActivity : ComponentActivity() {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("Maximum brightness", color = MaterialTheme.colorScheme.onBackground)
-                        Text("$brightness%", color = MaterialTheme.colorScheme.primary)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LightField(
+                                LightEffect.RADIAL_BLOOM, brightness / 200f, 0f,
+                                Modifier.size(14.dp).clip(CircleShape)
+                            )
+                            Text("$brightness%", color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                     Slider(value = brightness.toFloat(), onValueChange = {
                         prefs.edit().putInt("brightness", it.roundToInt()).apply()
                     }, valueRange = 5f..100f, modifier = Modifier.fillMaxWidth())
+
+                    Text("Light effect", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LightEffect.entries.forEach { option ->
+                            FilterChip(
+                                selected = effect == option,
+                                onClick = { prefs.edit().putString(LIGHT_EFFECT, option.name).apply() },
+                                label = { Text(option.label) }
+                            )
+                        }
+                    }
 
                     OutlinedButton(enabled = !wakeActive, onClick = {
                         if (preview > 0L || previewActive) {

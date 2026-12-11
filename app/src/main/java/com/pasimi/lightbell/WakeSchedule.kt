@@ -1,4 +1,4 @@
-package com.pasimi.daybreak
+package com.pasimi.lightbell
 
 import java.time.DayOfWeek
 import java.time.LocalDate

@@ -5,10 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.pasimi.daybreak"
+    namespace = "com.pasimi.lightbell"
     compileSdk = 35
 
     defaultConfig {
+        // Retain the installed app identity, settings, and Android alarm permissions.
         applicationId = "com.pasimi.daybreak"
         minSdk = 29
         targetSdk = 35

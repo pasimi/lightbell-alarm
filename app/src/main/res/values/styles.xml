@@ -1,6 +1,7 @@
 <resources>
+    <color name="launcher_charcoal">#161419</color>
     <style name="Theme.Lightbell" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#151319</item>
-        <item name="android:colorAccent">#FFBC83</item>
+        <item name="android:windowBackground">@color/launcher_charcoal</item>
+        <item name="android:colorAccent">#FFBD93</item>
     </style>
 </resources>

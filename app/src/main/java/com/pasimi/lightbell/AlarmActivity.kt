@@ -1,4 +1,4 @@
-package com.pasimi.daybreak
+package com.pasimi.lightbell
 
 import android.app.KeyguardManager
 import android.content.Intent
@@ -17,6 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,8 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -88,20 +90,24 @@ class AlarmActivity : ComponentActivity() {
             }
             var remaining by remember(currentRequest) { mutableLongStateOf(alarms.remaining(kind, time)) }
             val maxBrightness = alarms.prefs.getInt("brightness", 85) / 100f
-            val sunriseRemaining = remaining - PULSE_DURATION
+            val effect = remember(currentRequest) {
+                LightEffect.fromSetting(alarms.prefs.getString(LIGHT_EFFECT, null))
+            }
+            val seconds = (kind.sunriseDuration + kind.pulseDuration - remaining) / 1_000f
+            val sunriseRemaining = remaining - kind.pulseDuration
             val pulseElapsed = -sunriseRemaining
             val pulsePhase = pulseElapsed % PULSE_PERIOD
             val useFlashlight = resumed && remaining > 0L &&
-                pulseElapsed >= FLASHLIGHT_AFTER && pulsePhase < FLASHLIGHT_ON_TIME
+                pulseElapsed >= kind.flashlightAfter && pulsePhase < FLASHLIGHT_ON_TIME
             val level = if (sunriseRemaining > 0L) {
-                val progress = 1f - sunriseRemaining.toFloat() / SUNRISE_DURATION
+                val progress = 1f - sunriseRemaining.toFloat() / kind.sunriseDuration
                 0.03f + 0.97f * progress * progress
             } else {
                 val phase = pulsePhase.toDouble() / PULSE_PERIOD
                 val wave = ((1.0 + cos(2 * PI * phase)) / 2.0).toFloat()
                 val gentle = 0.25f + 0.75f * wave
-                val strong = 0.03f + 0.97f * wave.pow(3)
-                val transition = ((pulseElapsed - STRONGER_PULSES_AFTER) / 1_000f)
+                val strong = 0.10f + 0.90f * wave.pow(1.8f)
+                val transition = ((pulseElapsed - kind.strongerPulsesAfter) / 1_000f)
                     .coerceIn(0f, 1f)
                 gentle + (strong - gentle) * transition
             }
@@ -134,14 +140,18 @@ class AlarmActivity : ComponentActivity() {
             BackHandler(onBack = dismiss)
             Box(
                 modifier = Modifier.fillMaxSize()
-                    .background(lerp(Color(0xFF4B2015), Color(0xFFFFE4BA), level))
+                    .background(LightbellCharcoal)
                     .clickable(onClickLabel = "Dismiss alarm", onClick = dismiss),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.BottomCenter
             ) {
+                LightField(effect, level, seconds, Modifier.matchParentSize())
                 Text(
                     "Tap to dismiss",
-                    color = if (level > 0.52f) Color(0xFF412719) else Color(0xFFFFE4BA),
-                    fontSize = 18.sp
+                    modifier = Modifier.safeDrawingPadding().padding(bottom = 32.dp)
+                        .background(LightbellCharcoal.copy(alpha = 0.88f), CircleShape)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    color = LightbellCream,
+                    fontSize = 14.sp
                 )
             }
         }

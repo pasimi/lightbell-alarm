@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <application android:label="Lightbell Alarm" android:icon="@drawable/ic_sun"
+    <application android:label="Lightbell Alarm" android:icon="@mipmap/ic_launcher"
         android:allowBackup="false" android:theme="@style/Theme.Lightbell">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
