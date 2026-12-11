@@ -20,9 +20,14 @@ import android.util.Log
 import java.time.ZonedDateTime
 import kotlin.math.max
 
-internal enum class AlarmKind(val id: Int, val sunrise: Long, val pulses: Long) {
-    WAKE(1, 5 * 60_000L, 10 * 60_000L),
-    PREVIEW(2, 8_000L, 24_000L);
+internal enum class AlarmKind(
+    val id: Int,
+    val sunrise: Long,
+    val pulses: Long,
+    val strongerPulsesAfter: Long
+) {
+    WAKE(1, 5 * 60_000L, 10 * 60_000L, 3 * 60_000L),
+    PREVIEW(2, 8_000L, 24_000L, 8_000L);
 
     val pendingKey get() = "pending_$name"
     val activeKey get() = "active_$name"

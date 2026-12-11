@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.pow
 
 class AlarmActivity : ComponentActivity() {
     private val alarms by lazy { Alarms(this) }
@@ -74,8 +75,14 @@ class AlarmActivity : ComponentActivity() {
                 val progress = 1f - sunriseRemaining.toFloat() / kind.sunrise
                 0.03f + 0.97f * progress * progress
             } else {
-                val phase = (kind.pulses - remaining) % 8_000L / 8_000.0
-                (0.25 + 0.75 * (1.0 + cos(2 * PI * phase)) / 2.0).toFloat()
+                val elapsed = kind.pulses - remaining
+                val phase = elapsed % 8_000L / 8_000.0
+                val wave = ((1.0 + cos(2 * PI * phase)) / 2.0).toFloat()
+                val gentle = 0.25f + 0.75f * wave
+                val strong = 0.03f + 0.97f * wave.pow(3)
+                val transition = ((elapsed - kind.strongerPulsesAfter) / 1_000f)
+                    .coerceIn(0f, 1f)
+                gentle + (strong - gentle) * transition
             }
             LaunchedEffect(currentRequest) {
                 val locked = getSystemService(KeyguardManager::class.java).isDeviceLocked
