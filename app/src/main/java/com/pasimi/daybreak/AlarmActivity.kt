@@ -2,6 +2,8 @@ package com.pasimi.daybreak
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.os.Bundle
 import android.util.Log
 import android.view.View
@@ -20,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,9 +35,24 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
 
+private const val PULSE_PERIOD = 8_000L
+private const val FLASHLIGHT_ON_TIME = 1_200L
+
 class AlarmActivity : ComponentActivity() {
     private val alarms by lazy { Alarms(this) }
+    private val cameraManager by lazy { getSystemService(CameraManager::class.java) }
+    private val flashlightCamera by lazy {
+        runCatching {
+            cameraManager.cameraIdList.firstOrNull { id ->
+                val camera = cameraManager.getCameraCharacteristics(id)
+                camera.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK &&
+                    camera.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+        }.onFailure { Log.w(Alarms.LOG, "Could not find a rear flashlight", it) }.getOrNull()
+    }
     private var request by mutableIntStateOf(0)
+    private var resumed by mutableStateOf(false)
+    private var flashlightOn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,16 +89,19 @@ class AlarmActivity : ComponentActivity() {
             var remaining by remember(currentRequest) { mutableLongStateOf(alarms.remaining(kind, time)) }
             val maxBrightness = alarms.prefs.getInt("brightness", 85) / 100f
             val sunriseRemaining = remaining - kind.pulses
+            val pulseElapsed = -sunriseRemaining
+            val pulsePhase = pulseElapsed % PULSE_PERIOD
+            val useFlashlight = resumed && remaining > 0L &&
+                pulseElapsed >= kind.flashlightAfter && pulsePhase < FLASHLIGHT_ON_TIME
             val level = if (sunriseRemaining > 0L) {
                 val progress = 1f - sunriseRemaining.toFloat() / kind.sunrise
                 0.03f + 0.97f * progress * progress
             } else {
-                val elapsed = kind.pulses - remaining
-                val phase = elapsed % 8_000L / 8_000.0
+                val phase = pulsePhase.toDouble() / PULSE_PERIOD
                 val wave = ((1.0 + cos(2 * PI * phase)) / 2.0).toFloat()
                 val gentle = 0.25f + 0.75f * wave
                 val strong = 0.03f + 0.97f * wave.pow(3)
-                val transition = ((elapsed - kind.strongerPulsesAfter) / 1_000f)
+                val transition = ((pulseElapsed - kind.strongerPulsesAfter) / 1_000f)
                     .coerceIn(0f, 1f)
                 gentle + (strong - gentle) * transition
             }
@@ -98,6 +119,9 @@ class AlarmActivity : ComponentActivity() {
                 window.attributes = window.attributes.apply {
                     screenBrightness = (maxBrightness * level).coerceAtLeast(0.01f)
                 }
+            }
+            LaunchedEffect(useFlashlight, currentRequest) {
+                setFlashlight(useFlashlight && resumed && !isFinishing && currentRequest == request)
             }
 
             val dismiss = {
@@ -125,8 +149,36 @@ class AlarmActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setFlashlight(false)
         setIntent(intent)
         if (hasActiveAlarm()) request++ else close()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+    }
+
+    override fun onPause() {
+        resumed = false
+        setFlashlight(false)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        setFlashlight(false)
+        super.onDestroy()
+    }
+
+    private fun setFlashlight(enabled: Boolean) {
+        if (enabled == flashlightOn) return
+        val camera = flashlightCamera ?: return
+        runCatching { cameraManager.setTorchMode(camera, enabled) }
+            .onSuccess {
+                flashlightOn = enabled
+                Log.i(Alarms.LOG, "Alarm flashlight " + if (enabled) "on" else "off")
+            }
+            .onFailure { Log.w(Alarms.LOG, "Could not change alarm flashlight", it) }
     }
 
     private fun alarmKind() = AlarmKind.entries.firstOrNull { it.name == intent.getStringExtra("kind") }
@@ -136,6 +188,7 @@ class AlarmActivity : ComponentActivity() {
     } == true
 
     private fun close() {
+        setFlashlight(false)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.attributes = window.attributes.apply {
             screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE

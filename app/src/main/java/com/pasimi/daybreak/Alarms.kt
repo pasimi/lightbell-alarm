@@ -24,10 +24,11 @@ internal enum class AlarmKind(
     val id: Int,
     val sunrise: Long,
     val pulses: Long,
-    val strongerPulsesAfter: Long
+    val strongerPulsesAfter: Long,
+    val flashlightAfter: Long
 ) {
-    WAKE(1, 5 * 60_000L, 10 * 60_000L, 3 * 60_000L),
-    PREVIEW(2, 8_000L, 24_000L, 8_000L);
+    WAKE(1, 5 * 60_000L, 10 * 60_000L, 3 * 60_000L, 4 * 60_000L),
+    PREVIEW(2, 8_000L, 24_000L, 8_000L, 16_000L);
 
     val pendingKey get() = "pending_$name"
     val activeKey get() = "active_$name"
