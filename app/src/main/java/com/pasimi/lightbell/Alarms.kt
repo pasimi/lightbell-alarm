@@ -23,15 +23,14 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlin.math.max
 
-internal enum class AlarmKind(
-    val id: Int,
-    val sunriseDuration: Long,
-    val pulseDuration: Long,
-    val strongerPulsesAfter: Long,
-    val flashlightAfter: Long
-) {
-    WAKE(1, 5 * 60_000L, 10 * 60_000L, 3 * 60_000L, 4 * 60_000L),
-    PREVIEW(2, 12_000L, 24_000L, 8_000L, 16_000L);
+internal const val SUNRISE_DURATION = 5 * 60_000L
+internal const val PULSE_DURATION = 10 * 60_000L
+internal const val STRONGER_PULSES_AFTER = 3 * 60_000L
+internal const val FLASHLIGHT_AFTER = 4 * 60_000L
+
+internal enum class AlarmKind(val id: Int) {
+    WAKE(1),
+    PREVIEW(2);
 
     val pendingKey get() = "pending_$name"
     val activeKey get() = "active_$name"
@@ -107,7 +106,7 @@ internal class Alarms(private val context: Context) {
         arm(AlarmKind.PREVIEW, System.currentTimeMillis() + 15_000L)
         prefs.edit().putString(
             PREVIEW_STATUS,
-            "Lock your phone now. The 36-second preview starts in 15 seconds."
+            "Lock your phone now. The full 15-minute alarm starts in 15 seconds."
         ).apply()
     }
 
@@ -115,7 +114,7 @@ internal class Alarms(private val context: Context) {
         val previous = pending(kind)
         val now = System.currentTimeMillis()
         val trigger = when (kind) {
-            AlarmKind.WAKE -> max(now + 1_000L, time - kind.sunriseDuration)
+            AlarmKind.WAKE -> max(now + 1_000L, time - SUNRISE_DURATION)
             AlarmKind.PREVIEW -> time
         }
         val operation = delivery(kind, time, PendingIntent.FLAG_UPDATE_CURRENT)!!
@@ -231,9 +230,9 @@ internal class Alarms(private val context: Context) {
             return
         }
 
-        val duration = kind.pulseDuration + when (kind) {
-            AlarmKind.WAKE -> (time - System.currentTimeMillis()).coerceAtMost(kind.sunriseDuration)
-            AlarmKind.PREVIEW -> kind.sunriseDuration
+        val duration = PULSE_DURATION + when (kind) {
+            AlarmKind.WAKE -> (time - System.currentTimeMillis()).coerceAtMost(SUNRISE_DURATION)
+            AlarmKind.PREVIEW -> SUNRISE_DURATION
         }
         if (duration <= 0L) return
         if (kind == AlarmKind.WAKE) cancel(AlarmKind.PREVIEW)
