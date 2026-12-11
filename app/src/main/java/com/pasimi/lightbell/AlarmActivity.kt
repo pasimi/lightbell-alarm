@@ -90,9 +90,6 @@ class AlarmActivity : ComponentActivity() {
             }
             var remaining by remember(currentRequest) { mutableLongStateOf(alarms.remaining(kind, time)) }
             val maxBrightness = alarms.prefs.getInt("brightness", 85) / 100f
-            val effect = remember(currentRequest) {
-                LightEffect.fromSetting(alarms.prefs.getString(LIGHT_EFFECT, null))
-            }
             val seconds = (kind.sunriseDuration + kind.pulseDuration - remaining) / 1_000f
             val sunriseRemaining = remaining - kind.pulseDuration
             val pulseElapsed = -sunriseRemaining
@@ -144,7 +141,7 @@ class AlarmActivity : ComponentActivity() {
                     .clickable(onClickLabel = "Dismiss alarm", onClick = dismiss),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                LightField(effect, level, seconds, Modifier.matchParentSize())
+                RadialBloom(level, seconds, Modifier.matchParentSize())
                 Text(
                     "Tap to dismiss",
                     modifier = Modifier.safeDrawingPadding().padding(bottom = 32.dp)

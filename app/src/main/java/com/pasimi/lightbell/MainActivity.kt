@@ -92,7 +92,6 @@ class MainActivity : ComponentActivity() {
             val hour = prefs.getInt("hour", 7)
             val minute = prefs.getInt("minute", 0)
             val brightness = prefs.getInt("brightness", 85)
-            val effect = LightEffect.fromSetting(prefs.getString(LIGHT_EFFECT, null))
             val time = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, hour)
                 set(Calendar.MINUTE, minute)
@@ -186,8 +185,8 @@ class MainActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            LightField(
-                                LightEffect.RADIAL_BLOOM, brightness / 200f, 0f,
+                            RadialBloom(
+                                brightness / 200f, 0f,
                                 Modifier.size(14.dp).clip(CircleShape)
                             )
                             Text("$brightness%", color = MaterialTheme.colorScheme.primary)
@@ -196,17 +195,6 @@ class MainActivity : ComponentActivity() {
                     Slider(value = brightness.toFloat(), onValueChange = {
                         prefs.edit().putInt("brightness", it.roundToInt()).apply()
                     }, valueRange = 5f..100f, modifier = Modifier.fillMaxWidth())
-
-                    Text("Light effect", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LightEffect.entries.forEach { option ->
-                            FilterChip(
-                                selected = effect == option,
-                                onClick = { prefs.edit().putString(LIGHT_EFFECT, option.name).apply() },
-                                label = { Text(option.label) }
-                            )
-                        }
-                    }
 
                     OutlinedButton(enabled = !wakeActive, onClick = {
                         if (preview > 0L || previewActive) {

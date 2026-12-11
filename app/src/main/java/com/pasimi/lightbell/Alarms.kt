@@ -39,7 +39,6 @@ internal enum class AlarmKind(
 }
 
 internal const val PREVIEW_STATUS = "preview_status"
-internal const val LIGHT_EFFECT = "light_effect"
 private const val DELIVER_ACTION = "com.pasimi.daybreak.DELIVER"
 
 internal enum class Access(val label: String, val settingsAction: String) {
