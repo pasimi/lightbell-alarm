@@ -1,6 +1,6 @@
 # Lightbell Alarm
 
-Lightbell Alarm is an offline, silent Android alarm for Android 10 and later. It stores a single one-time alarm and the brightness setting on the phone. It uses the alarm activity's window to control brightness and keep the screen on. On dismissal or timeout, the window releases those overrides and Android resumes its normal display behavior.
+Lightbell Alarm is an offline, silent Android alarm for Android 10 and later. It stores one wake time, optional repeat days, and the brightness setting on the phone. It uses the alarm activity's window to control brightness and keep the screen on. On dismissal or timeout, the window releases those overrides and Android resumes its normal display behavior.
 
 ## Build and install
 
@@ -9,7 +9,7 @@ Use JDK 17 and the locally installed Android SDK with Platform 35 and Build Tool
 From PowerShell in the repository:
 
 ```powershell
-.\gradlew.bat :app:assembleDebug :app:lintDebug
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 adb devices -l
 adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 ```
@@ -39,4 +39,10 @@ For a successful secure-lock test, capture delivery with interactive=false and d
 
 ## Scheduling behavior
 
-Each enabled alarm fires once at the next occurrence of the chosen time in the current time zone. If enabled within the five-minute sunrise window, the sunrise starts promptly at the appropriate point in the ramp. The app restores a future armed alarm after boot completion, which may require the first device unlock. Android cancels alarms on app force-stop or when exact-alarm access is revoked. Reopen the app and confirm scheduling after changes to permissions or a force-stop. Preview uses a separate system alarm and checks that the phone is both non-interactive and securely locked at delivery. A real alarm takes priority if the two overlap.
+Leave all repeat days unselected to run the alarm once at the next occurrence of the chosen time. To repeat weekly, select the desired days and tap **Enable schedule**. The app displays the next wake-up date and time. Each sunrise schedules the next selected day, so tapping to dismiss the current run leaves the schedule armed. Use **Turn off schedule** before changing the time or days. It cancels the upcoming alarm and stops any current run.
+
+Weekly alarms follow the phone's local time zone. If a daylight-saving change skips the chosen time, that occurrence moves forward by the length of the gap. If the local time occurs twice, the first occurrence is used. If enabled within the five-minute sunrise window, the sunrise starts promptly at the appropriate point in the ramp.
+
+The app restores alarms after boot completion, which may require the first device unlock. Android cancels alarms on app force-stop or when exact-alarm access is revoked. Reopen the app and confirm scheduling after changes to permissions or a force-stop. Preview uses a separate system alarm and checks that the phone is both non-interactive and securely locked at delivery. A real alarm takes priority if the two overlap.
+
+To test weekly repeat on a phone, select today and another day, choose a wake time at least seven minutes ahead, and lock the phone after enabling the schedule. After the alarm begins, dismiss it and check that Lightbell shows the next selected day. Turn off the schedule and check that no Lightbell alarm remains scheduled in Android.

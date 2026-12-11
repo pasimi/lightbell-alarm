@@ -17,6 +17,9 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlin.math.max
 
@@ -51,6 +54,9 @@ internal class Alarms(private val context: Context) {
     companion object {
         const val CHANNEL = "visual_alarm"
         const val LOG = "LightbellAlarm"
+        private const val REPEAT_DAYS = "repeat_days"
+        private const val WEEKLY_ENABLED = "weekly_enabled"
+        private const val LAST_RUN_DATE = "last_run_date"
     }
 
     fun missingAccess(): Access? {
@@ -76,13 +82,24 @@ internal class Alarms(private val context: Context) {
     }
 
     fun armWake(hour: Int, minute: Int) {
-        val now = ZonedDateTime.now()
-        var wake = now.toLocalDate().atTime(hour, minute).atZone(now.zone)
-        if (!wake.isAfter(now)) {
-            wake = now.toLocalDate().plusDays(1).atTime(hour, minute).atZone(now.zone)
-        }
+        val days = repeatDays()
+        val wake = nextWakeTime(ZonedDateTime.now(), hour, minute, days)
         arm(AlarmKind.WAKE, wake.toInstant().toEpochMilli())
+        prefs.edit().putBoolean(WEEKLY_ENABLED, days.isNotEmpty()).remove(LAST_RUN_DATE).apply()
     }
+
+    fun repeatDays(): Set<DayOfWeek> {
+        val saved = prefs.getStringSet(REPEAT_DAYS, emptySet()).orEmpty()
+        return DayOfWeek.entries.filterTo(mutableSetOf()) { it.name in saved }
+    }
+
+    fun toggleRepeatDay(day: DayOfWeek) {
+        val days = repeatDays()
+        val updated = if (day in days) days - day else days + day
+        prefs.edit().putStringSet(REPEAT_DAYS, updated.map { it.name }.toSet()).apply()
+    }
+
+    fun isWeeklyEnabled() = prefs.getBoolean(WEEKLY_ENABLED, false)
 
     fun armPreview() {
         arm(AlarmKind.PREVIEW, System.currentTimeMillis() + 15_000L)
@@ -93,6 +110,7 @@ internal class Alarms(private val context: Context) {
     }
 
     private fun arm(kind: AlarmKind, time: Long) {
+        val previous = pending(kind)
         val now = System.currentTimeMillis()
         val trigger = when (kind) {
             AlarmKind.WAKE -> max(now + 1_000L, time - SUNRISE_DURATION)
@@ -104,6 +122,7 @@ internal class Alarms(private val context: Context) {
         )
         manager.setAlarmClock(AlarmManager.AlarmClockInfo(trigger, show), operation)
         prefs.edit().putLong(kind.pendingKey, time).apply()
+        if (previous != time) cancelDelivery(kind, previous)
     }
 
     private fun delivery(kind: AlarmKind, time: Long, flags: Int): PendingIntent? =
@@ -125,17 +144,29 @@ internal class Alarms(private val context: Context) {
 
     fun isActive(kind: AlarmKind): Boolean = remaining(kind, prefs.getLong(kind.activeKey, 0L)) > 0L
 
-    fun cancel(kind: AlarmKind) {
-        delivery(kind, pending(kind), PendingIntent.FLAG_NO_CREATE)?.let {
+    private fun cancelDelivery(kind: AlarmKind, time: Long) {
+        if (time == 0L) return
+        delivery(kind, time, PendingIntent.FLAG_NO_CREATE)?.let {
             manager.cancel(it)
             it.cancel()
         }
-        prefs.edit().remove(kind.pendingKey).apply()
-        dismiss(kind, prefs.getLong(kind.activeKey, 0L))
-        if (kind == AlarmKind.PREVIEW) prefs.edit().remove(PREVIEW_STATUS).apply()
     }
 
-    fun restore() {
+    fun cancel(kind: AlarmKind) {
+        cancelDelivery(kind, pending(kind))
+        val edit = prefs.edit().remove(kind.pendingKey)
+        if (kind == AlarmKind.WAKE) edit.remove(WEEKLY_ENABLED).remove(LAST_RUN_DATE)
+        if (kind == AlarmKind.PREVIEW) edit.remove(PREVIEW_STATUS)
+        edit.apply()
+        dismiss(kind, prefs.getLong(kind.activeKey, 0L))
+    }
+
+    fun restore(weeklyOnly: Boolean = false) {
+        if (isWeeklyEnabled()) {
+            scheduleNextWeekly()
+            return
+        }
+        if (weeklyOnly) return
         val wake = pending(AlarmKind.WAKE)
         if (wake == 0L) return
         if (wake <= System.currentTimeMillis()) {
@@ -143,6 +174,22 @@ internal class Alarms(private val context: Context) {
         } else if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) {
             runCatching { arm(AlarmKind.WAKE, wake) }
                 .onFailure { Log.w(LOG, "Could not restore alarm", it) }
+        }
+    }
+
+    private fun scheduleNextWeekly() {
+        if (Build.VERSION.SDK_INT >= 31 && !manager.canScheduleExactAlarms()) return
+        val wake = nextWakeTime(
+            ZonedDateTime.now(),
+            prefs.getInt("hour", 7),
+            prefs.getInt("minute", 0),
+            repeatDays(),
+            prefs.getString(LAST_RUN_DATE, null)?.let(LocalDate::parse)
+        )
+        try {
+            arm(AlarmKind.WAKE, wake.toInstant().toEpochMilli())
+        } catch (error: SecurityException) {
+            Log.w(LOG, "Could not schedule the next weekly alarm", error)
         }
     }
 
@@ -154,7 +201,14 @@ internal class Alarms(private val context: Context) {
 
     fun deliver(kind: AlarmKind, time: Long) {
         if (time == 0L || pending(kind) != time) return
-        prefs.edit().remove(kind.pendingKey).apply()
+        val edit = prefs.edit().remove(kind.pendingKey)
+        val repeats = kind == AlarmKind.WAKE && isWeeklyEnabled()
+        if (repeats) {
+            val date = Instant.ofEpochMilli(time).atZone(ZonedDateTime.now().zone).toLocalDate()
+            edit.putString(LAST_RUN_DATE, date.toString())
+        }
+        edit.apply()
+        if (repeats) scheduleNextWeekly()
         val power = context.getSystemService(PowerManager::class.java)
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         val locked = keyguard.isDeviceLocked
@@ -215,6 +269,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 alarms.restore()
             }
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> alarms.restore()
+            Intent.ACTION_MY_PACKAGE_REPLACED -> alarms.restore()
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> alarms.restore(weeklyOnly = true)
             "com.pasimi.daybreak.DELIVER" -> {
                 val kind = AlarmKind.entries.firstOrNull { it.name == intent.getStringExtra("kind") }
                     ?: return

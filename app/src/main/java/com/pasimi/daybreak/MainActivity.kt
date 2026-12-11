@@ -17,6 +17,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -42,8 +45,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import java.time.DayOfWeek
+import java.time.format.TextStyle
 import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -58,6 +64,7 @@ class MainActivity : ComponentActivity() {
         access = alarms.missingAccess()
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         alarms.prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -65,6 +72,9 @@ class MainActivity : ComponentActivity() {
             val prefs = alarms.prefs
             val wake = alarms.pending(AlarmKind.WAKE)
             val wakeActive = alarms.isActive(AlarmKind.WAKE)
+            val weeklyEnabled = alarms.isWeeklyEnabled()
+            val wakeEnabled = wake > 0L || wakeActive || weeklyEnabled
+            val repeatDays = alarms.repeatDays()
             val preview = alarms.pending(AlarmKind.PREVIEW)
             val previewActive = alarms.isActive(AlarmKind.PREVIEW)
             LaunchedEffect(revision) {
@@ -102,21 +112,46 @@ class MainActivity : ComponentActivity() {
                     Text(formatted, style = MaterialTheme.typography.displayLarge,
                         color = MaterialTheme.colorScheme.onBackground)
                     Text(when {
+                        wakeActive && scheduled != null -> "Alarm in progress. Next wake-up $scheduled"
                         wakeActive -> "Alarm in progress"
+                        weeklyEnabled && access == Access.EXACT -> "Weekly schedule needs exact alarm access"
+                        weeklyEnabled && scheduled != null -> "Next wake-up $scheduled"
+                        weeklyEnabled -> "Weekly schedule has no upcoming alarm"
                         scheduled != null -> "Armed for $scheduled"
                         else -> "Alarm off"
                     }, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+                    Text(
+                        if (repeatDays.isEmpty()) "Repeat · Once" else "Repeat weekly",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DayOfWeek.entries.forEach { day ->
+                            FilterChip(
+                                selected = day in repeatDays,
+                                enabled = !wakeEnabled,
+                                onClick = { alarms.toggleRepeatDay(day) },
+                                label = { Text(day.getDisplayName(TextStyle.SHORT, Locale.getDefault())) }
+                            )
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(enabled = wake == 0L && !wakeActive, onClick = {
+                        OutlinedButton(enabled = !wakeEnabled, onClick = {
                             TimePickerDialog(this@MainActivity, { _, h, m ->
                                 prefs.edit().putInt("hour", h).putInt("minute", m).apply()
                             }, hour, minute, DateFormat.is24HourFormat(this@MainActivity)).show()
                         }) { Text("Set time") }
                         Button(onClick = {
-                            if (wake > 0L || wakeActive) alarms.cancel(AlarmKind.WAKE)
+                            if (wakeEnabled) alarms.cancel(AlarmKind.WAKE)
                             else withAccess { alarms.armWake(hour, minute) }
-                        }) { Text(if (wake > 0L || wakeActive) "Cancel alarm" else "Enable alarm") }
+                        }) {
+                            Text(when {
+                                weeklyEnabled -> "Turn off schedule"
+                                wakeEnabled -> "Cancel alarm"
+                                repeatDays.isNotEmpty() -> "Enable schedule"
+                                else -> "Enable alarm"
+                            })
+                        }
                     }
 
                     Spacer(Modifier.height(8.dp))
