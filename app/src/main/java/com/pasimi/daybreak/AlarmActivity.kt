@@ -88,20 +88,20 @@ class AlarmActivity : ComponentActivity() {
             }
             var remaining by remember(currentRequest) { mutableLongStateOf(alarms.remaining(kind, time)) }
             val maxBrightness = alarms.prefs.getInt("brightness", 85) / 100f
-            val sunriseRemaining = remaining - kind.pulses
+            val sunriseRemaining = remaining - PULSE_DURATION
             val pulseElapsed = -sunriseRemaining
             val pulsePhase = pulseElapsed % PULSE_PERIOD
             val useFlashlight = resumed && remaining > 0L &&
-                pulseElapsed >= kind.flashlightAfter && pulsePhase < FLASHLIGHT_ON_TIME
+                pulseElapsed >= FLASHLIGHT_AFTER && pulsePhase < FLASHLIGHT_ON_TIME
             val level = if (sunriseRemaining > 0L) {
-                val progress = 1f - sunriseRemaining.toFloat() / kind.sunrise
+                val progress = 1f - sunriseRemaining.toFloat() / SUNRISE_DURATION
                 0.03f + 0.97f * progress * progress
             } else {
                 val phase = pulsePhase.toDouble() / PULSE_PERIOD
                 val wave = ((1.0 + cos(2 * PI * phase)) / 2.0).toFloat()
                 val gentle = 0.25f + 0.75f * wave
                 val strong = 0.03f + 0.97f * wave.pow(3)
-                val transition = ((pulseElapsed - kind.strongerPulsesAfter) / 1_000f)
+                val transition = ((pulseElapsed - STRONGER_PULSES_AFTER) / 1_000f)
                     .coerceIn(0f, 1f)
                 gentle + (strong - gentle) * transition
             }
